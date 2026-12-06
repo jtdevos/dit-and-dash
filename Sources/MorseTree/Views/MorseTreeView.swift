@@ -13,6 +13,11 @@ struct MorseTreeView: View {
     @State private var shakeOffset: CGFloat = 0.0
     @State private var celebrationProgress: Double = 1.0
 
+    // Transient notification toast that fades away so the tree stays uncluttered
+    @State private var toastMessage: String? = nil
+    @State private var toastAccent: Color = MorseTheme.brassColor
+    @State private var toastDismissTask: Task<Void, Never>? = nil
+
     var body: some View {
         GeometryReader { geo in
             let nodes = engine.treeNodes
@@ -75,18 +80,28 @@ struct MorseTreeView: View {
                     }
                 }
 
-                // Bottom-left subtle legend & reachable count pill
-                VStack {
-                    Spacer()
-                    HStack {
-                        narrowingStatusPill
+                // Transient notification toast at bottom-center (fades away automatically)
+                if let message = toastMessage {
+                    VStack {
                         Spacer()
-                        Text("Click any letter to hear & trace it")
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
-                            .foregroundStyle(MorseTheme.inkSecondary(colorScheme).opacity(0.85))
+                        HStack(spacing: 7) {
+                            Circle()
+                                .fill(toastAccent)
+                                .frame(width: 7, height: 7)
+                            Text(message)
+                                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                                .foregroundStyle(MorseTheme.inkPrimary(colorScheme))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(MorseTheme.recessedBackground(colorScheme).opacity(0.94))
+                        .clipShape(Capsule())
+                        .overlay(Capsule().stroke(MorseTheme.subtleBorder(colorScheme), lineWidth: 1))
+                        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.25 : 0.07), radius: 5, y: 2)
+                        .padding(.bottom, 10)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 10)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .allowsHitTesting(false)
                 }
             }
             .offset(x: shakeOffset)
@@ -107,6 +122,35 @@ struct MorseTreeView: View {
             radius: colorScheme == .dark ? 14 : 4,
             y: 4
         )
+        .onAppear {
+            let total = engine.treeNodes.filter { $0.character != nil }.count
+            showToast(
+                "\(total) characters ready  ·  Click any letter to hear & trace it",
+                accent: MorseTheme.brass(colorScheme),
+                duration: 3.4
+            )
+        }
+        .onChange(of: engine.showDigits) { _, newValue in
+            let total = engine.treeNodes.filter { $0.character != nil }.count
+            showToast(
+                newValue ? "\(total) characters ready (A–Z, 0–9)" : "\(total) characters ready (A–Z)",
+                accent: MorseTheme.dah(colorScheme),
+                duration: 2.2
+            )
+        }
+        .onChange(of: engine.currentPath) { _, newPath in
+            if newPath.isEmpty {
+                scheduleToastDismiss(after: 1.0)
+            } else {
+                let remaining = engine.reachableCharacterCount
+                let accent = newPath.last.map { MorseTheme.symbolColor($0, colorScheme) } ?? MorseTheme.brass(colorScheme)
+                if let ch = engine.currentCharacter {
+                    showToast("At \(ch)  ·  \(remaining) reachable", accent: accent, duration: 2.4)
+                } else {
+                    showToast("\(remaining) reachable", accent: accent, duration: 2.4)
+                }
+            }
+        }
         .onChange(of: engine.lastStepID) { _, _ in
             sparkProgress = 0.0
             withAnimation(.easeOut(duration: 0.28)) {
@@ -120,6 +164,29 @@ struct MorseTreeView: View {
             celebrationProgress = 0.0
             withAnimation(.easeOut(duration: 0.95)) {
                 celebrationProgress = 1.0
+            }
+            if let word = engine.practiceWord {
+                showToast("Nice! You tapped \"\(word)\"", accent: MorseTheme.successColor, duration: 2.2)
+            }
+        }
+    }
+
+    private func showToast(_ message: String, accent: Color, duration: TimeInterval) {
+        toastDismissTask?.cancel()
+        toastAccent = accent
+        withAnimation(.easeOut(duration: 0.18)) {
+            toastMessage = message
+        }
+        scheduleToastDismiss(after: duration)
+    }
+
+    private func scheduleToastDismiss(after duration: TimeInterval) {
+        toastDismissTask?.cancel()
+        toastDismissTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.35)) {
+                toastMessage = nil
             }
         }
     }
@@ -165,40 +232,12 @@ struct MorseTreeView: View {
         .allowsHitTesting(false)
     }
 
-    private var narrowingStatusPill: some View {
-        let remaining = engine.reachableCharacterCount
-        let total = engine.treeNodes.filter { $0.character != nil }.count
-        let dotColor = engine.currentPath.isEmpty ? MorseTheme.brass(colorScheme) : MorseTheme.successColor
-
-        return HStack(spacing: 6) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 8, height: 8)
-                .shadow(color: colorScheme == .dark ? dotColor.opacity(0.8) : .clear, radius: 4)
-            if engine.currentPath.isEmpty {
-                Text("\(total) characters ready")
-            } else if let ch = engine.currentCharacter {
-                Text("At \(String(ch))  ·  \(remaining) reachable")
-            } else {
-                Text("\(remaining) reachable")
-            }
-        }
-        .font(.system(size: 13, weight: .semibold, design: .rounded))
-        .foregroundStyle(MorseTheme.inkSecondary(colorScheme))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .background(MorseTheme.recessedBackground(colorScheme).opacity(0.88))
-        .clipShape(Capsule())
-        .overlay(Capsule().stroke(MorseTheme.subtleBorder(colorScheme), lineWidth: 1))
-        .animation(.easeInOut(duration: 0.2), value: remaining)
-    }
-
     // MARK: - Layout & Edge Drawing
 
     private func computePositions(nodes: [MorseNode], maxDepth: Int, size: CGSize) -> [String: CGPoint] {
         let padX: CGFloat = maxDepth >= 5 ? 24 : 36
         let topY: CGFloat = 36
-        let bottomPad: CGFloat = 48
+        let bottomPad: CGFloat = 62
         let usableWidth = max(100, size.width - padX * 2)
         let usableHeight = max(100, size.height - topY - bottomPad)
 
