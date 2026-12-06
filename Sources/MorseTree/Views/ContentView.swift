@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var engine: MorseEngine
+    @Binding var isDarkMode: Bool
     @Environment(\.colorScheme) private var colorScheme
     @State private var eventMonitor: Any? = nil
 
@@ -18,7 +19,7 @@ struct ContentView: View {
             TelegraphConsoleView(engine: engine)
         }
         .padding(18)
-        .frame(minWidth: 880, idealWidth: 1060, minHeight: 640, idealHeight: 740)
+        .frame(minWidth: 940, idealWidth: 1120, minHeight: 680, idealHeight: 780)
         .background(MorseTheme.paperBackground(colorScheme))
         .onAppear {
             installKeyboardMonitor()
@@ -47,12 +48,12 @@ struct ContentView: View {
                         .foregroundStyle(MorseTheme.brassColor)
                 }
 
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text("Dit & Dash")
-                        .font(.system(size: 16, weight: .heavy, design: .rounded))
+                        .font(.system(size: 19, weight: .heavy, design: .rounded))
                         .foregroundStyle(MorseTheme.inkPrimary(colorScheme))
                     Text("Interactive Morse Code Tree")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .font(.system(size: 13, weight: .medium, design: .rounded))
                         .foregroundStyle(MorseTheme.inkSecondary(colorScheme))
                 }
             }
@@ -68,26 +69,26 @@ struct ContentView: View {
                     }
                 } label: {
                     Label("Prompts", systemImage: engine.practiceWord != nil ? "sparkles" : "sparkle")
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(
                             engine.practiceWord != nil
-                                ? MorseTheme.ditColor
+                                ? MorseTheme.dit(colorScheme)
                                 : MorseTheme.inkSecondary(colorScheme)
                         )
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                         .background(
                             Capsule()
                                 .fill(
                                     engine.practiceWord != nil
-                                        ? MorseTheme.ditColor.opacity(colorScheme == .dark ? 0.18 : 0.11)
+                                        ? MorseTheme.dit(colorScheme).opacity(colorScheme == .dark ? 0.16 : 0.11)
                                         : MorseTheme.surfaceBackground(colorScheme)
                                 )
                         )
                         .overlay(
                             Capsule()
                                 .stroke(
-                                    engine.practiceWord != nil ? MorseTheme.ditColor.opacity(0.45) : MorseTheme.subtleBorder(colorScheme),
+                                    engine.practiceWord != nil ? MorseTheme.dit(colorScheme).opacity(0.42) : MorseTheme.subtleBorder(colorScheme),
                                     lineWidth: 1
                                 )
                         )
@@ -102,26 +103,26 @@ struct ContentView: View {
                     }
                 } label: {
                     Text("+ Digits 0–9")
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(
                             engine.showDigits
-                                ? MorseTheme.dahColor
+                                ? MorseTheme.dah(colorScheme)
                                 : MorseTheme.inkSecondary(colorScheme)
                         )
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
                         .background(
                             Capsule()
                                 .fill(
                                     engine.showDigits
-                                        ? MorseTheme.dahColor.opacity(colorScheme == .dark ? 0.20 : 0.11)
+                                        ? MorseTheme.dah(colorScheme).opacity(colorScheme == .dark ? 0.16 : 0.11)
                                         : MorseTheme.surfaceBackground(colorScheme)
                                 )
                         )
                         .overlay(
                             Capsule()
                                 .stroke(
-                                    engine.showDigits ? MorseTheme.dahColor.opacity(0.45) : MorseTheme.subtleBorder(colorScheme),
+                                    engine.showDigits ? MorseTheme.dah(colorScheme).opacity(0.42) : MorseTheme.subtleBorder(colorScheme),
                                     lineWidth: 1
                                 )
                         )
@@ -132,17 +133,17 @@ struct ContentView: View {
                 // Speed (WPM) pill
                 HStack(spacing: 6) {
                     Text("\(Int(engine.wpm)) WPM")
-                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .font(.system(size: 13, weight: .bold, design: .monospaced))
                         .foregroundStyle(MorseTheme.inkSecondary(colorScheme))
-                        .frame(width: 48, alignment: .trailing)
+                        .frame(width: 58, alignment: .trailing)
 
                     Slider(value: $engine.wpm, in: 6...22, step: 1)
                         .controlSize(.small)
-                        .frame(width: 78)
+                        .frame(width: 82)
                         .tint(MorseTheme.brassColor)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
                 .background(MorseTheme.surfaceBackground(colorScheme))
                 .clipShape(Capsule())
                 .overlay(Capsule().stroke(MorseTheme.subtleBorder(colorScheme), lineWidth: 1))
@@ -153,15 +154,32 @@ struct ContentView: View {
                     engine.isMuted.toggle()
                 } label: {
                     Image(systemName: engine.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(engine.isMuted ? MorseTheme.dangerColor : MorseTheme.inkPrimary(colorScheme))
-                        .frame(width: 30, height: 28)
+                        .frame(width: 34, height: 32)
                         .background(MorseTheme.surfaceBackground(colorScheme))
                         .clipShape(Circle())
                         .overlay(Circle().stroke(MorseTheme.subtleBorder(colorScheme), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .help(engine.isMuted ? "Unmute sidetone" : "Mute sidetone")
+
+                // Dark / Light mode toggle
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) {
+                        isDarkMode.toggle()
+                    }
+                } label: {
+                    Image(systemName: isDarkMode ? "moon.stars.fill" : "sun.max.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(MorseTheme.brass(colorScheme))
+                        .frame(width: 34, height: 32)
+                        .background(MorseTheme.surfaceBackground(colorScheme))
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(MorseTheme.subtleBorder(colorScheme), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .help(isDarkMode ? "Switch to Light Mode (⌘T)" : "Switch to Dark Mode (⌘T)")
             }
         }
     }

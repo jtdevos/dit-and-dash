@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Huffman-style interactive binary tree visualization of ITU Morse Code.
 /// Left branches = Dit (·), Right branches = Dah (—).
-/// As the user taps dots and dashes, eliminated subtrees softly recede while
-/// the active path glows and remaining reachable letters stay crisp and inviting.
+/// In Dark Mode, features luminous phosphor traces, a following ambient spotlight,
+/// comet-tail edge sparks, and subtle celebration flourishes.
 struct MorseTreeView: View {
     let engine: MorseEngine
     @Environment(\.colorScheme) private var colorScheme
@@ -11,6 +11,7 @@ struct MorseTreeView: View {
     @State private var hoveredNodeID: String? = nil
     @State private var sparkProgress: Double = 1.0
     @State private var shakeOffset: CGFloat = 0.0
+    @State private var celebrationProgress: Double = 1.0
 
     var body: some View {
         GeometryReader { geo in
@@ -21,14 +22,14 @@ struct MorseTreeView: View {
             let previewSymbol: MorseSymbol? = engine.isManualKeyDown ? engine.liveManualSymbol : nil
 
             ZStack {
-                // Subtle drafting dot grid
+                // Crisp flat dot grid
                 DotGridBackground()
 
                 // Branch direction compass cues near the top
                 directionGuides(width: geo.size.width)
 
-                // Branches & animated edge spark
-                Canvas { context, _ in
+                // Branches, phosphor glow, comet-tail spark, & celebration flourish
+                Canvas { context, size in
                     drawEdges(
                         in: &context,
                         nodes: nodes,
@@ -36,6 +37,9 @@ struct MorseTreeView: View {
                         activePath: activePath,
                         previewSymbol: previewSymbol
                     )
+                    if celebrationProgress < 1.0 {
+                        drawCelebrationFlourish(in: &context, size: size, progress: celebrationProgress)
+                    }
                 }
                 .allowsHitTesting(false)
 
@@ -54,6 +58,7 @@ struct MorseTreeView: View {
                             isReachable: isReachable,
                             isPreviewTarget: isPreviewTarget,
                             isHovered: hoveredNodeID == node.id,
+                            isSignalActive: engine.isSignalActive,
                             commitProgress: isCurrent ? engine.commitProgress : 0.0,
                             isCompact: maxDepth >= 5,
                             colorScheme: colorScheme
@@ -77,8 +82,8 @@ struct MorseTreeView: View {
                         narrowingStatusPill
                         Spacer()
                         Text("Click any letter to hear & trace it")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(MorseTheme.inkSecondary(colorScheme).opacity(0.75))
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(MorseTheme.inkSecondary(colorScheme).opacity(0.85))
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
@@ -90,48 +95,69 @@ struct MorseTreeView: View {
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(MorseTheme.subtleBorder(colorScheme), lineWidth: 1)
+                .stroke(
+                    colorScheme == .dark
+                        ? Color.white.opacity(0.12)
+                        : MorseTheme.subtleBorder(colorScheme),
+                    lineWidth: 1
+                )
+        )
+        .shadow(
+            color: colorScheme == .dark ? Color.black.opacity(0.45) : Color.black.opacity(0.04),
+            radius: colorScheme == .dark ? 14 : 4,
+            y: 4
         )
         .onChange(of: engine.lastStepID) { _, _ in
             sparkProgress = 0.0
-            withAnimation(.easeOut(duration: 0.24)) {
+            withAnimation(.easeOut(duration: 0.28)) {
                 sparkProgress = 1.0
             }
         }
         .onChange(of: engine.offMapShakeCount) { _, _ in
             triggerGentleShake()
         }
+        .onChange(of: engine.practiceCelebrationCount) { _, _ in
+            celebrationProgress = 0.0
+            withAnimation(.easeOut(duration: 0.95)) {
+                celebrationProgress = 1.0
+            }
+        }
     }
 
     // MARK: - Direction Guides
 
     private func directionGuides(width: CGFloat) -> some View {
-        HStack {
+        let ditC = MorseTheme.dit(colorScheme)
+        let dahC = MorseTheme.dah(colorScheme)
+
+        return HStack {
             HStack(spacing: 5) {
                 Image(systemName: "arrow.down.left")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                 Text("DIT (·)")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
             }
-            .foregroundStyle(MorseTheme.ditColor)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(MorseTheme.ditColor.opacity(colorScheme == .dark ? 0.16 : 0.10))
+            .foregroundStyle(ditC)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(ditC.opacity(colorScheme == .dark ? 0.13 : 0.10))
             .clipShape(Capsule())
+            .overlay(Capsule().stroke(ditC.opacity(colorScheme == .dark ? 0.28 : 0.0), lineWidth: 1))
 
             Spacer()
 
             HStack(spacing: 5) {
                 Text("DAH (—)")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
                 Image(systemName: "arrow.down.right")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
             }
-            .foregroundStyle(MorseTheme.dahColor)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
-            .background(MorseTheme.dahColor.opacity(colorScheme == .dark ? 0.16 : 0.10))
+            .foregroundStyle(dahC)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(dahC.opacity(colorScheme == .dark ? 0.13 : 0.10))
             .clipShape(Capsule())
+            .overlay(Capsule().stroke(dahC.opacity(colorScheme == .dark ? 0.28 : 0.0), lineWidth: 1))
         }
         .padding(.horizontal, 18)
         .padding(.top, 12)
@@ -142,10 +168,13 @@ struct MorseTreeView: View {
     private var narrowingStatusPill: some View {
         let remaining = engine.reachableCharacterCount
         let total = engine.treeNodes.filter { $0.character != nil }.count
+        let dotColor = engine.currentPath.isEmpty ? MorseTheme.brass(colorScheme) : MorseTheme.successColor
+
         return HStack(spacing: 6) {
             Circle()
-                .fill(engine.currentPath.isEmpty ? MorseTheme.brassColor : MorseTheme.successColor)
-                .frame(width: 7, height: 7)
+                .fill(dotColor)
+                .frame(width: 8, height: 8)
+                .shadow(color: colorScheme == .dark ? dotColor.opacity(0.8) : .clear, radius: 4)
             if engine.currentPath.isEmpty {
                 Text("\(total) characters ready")
             } else if let ch = engine.currentCharacter {
@@ -154,21 +183,22 @@ struct MorseTreeView: View {
                 Text("\(remaining) reachable")
             }
         }
-        .font(.system(size: 11, weight: .semibold, design: .rounded))
+        .font(.system(size: 13, weight: .semibold, design: .rounded))
         .foregroundStyle(MorseTheme.inkSecondary(colorScheme))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 4)
-        .background(MorseTheme.recessedBackground(colorScheme).opacity(0.85))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .background(MorseTheme.recessedBackground(colorScheme).opacity(0.88))
         .clipShape(Capsule())
+        .overlay(Capsule().stroke(MorseTheme.subtleBorder(colorScheme), lineWidth: 1))
         .animation(.easeInOut(duration: 0.2), value: remaining)
     }
 
     // MARK: - Layout & Edge Drawing
 
     private func computePositions(nodes: [MorseNode], maxDepth: Int, size: CGSize) -> [String: CGPoint] {
-        let padX: CGFloat = maxDepth >= 5 ? 24 : 34
-        let topY: CGFloat = 34
-        let bottomPad: CGFloat = 46
+        let padX: CGFloat = maxDepth >= 5 ? 24 : 36
+        let topY: CGFloat = 36
+        let bottomPad: CGFloat = 48
         let usableWidth = max(100, size.width - padX * 2)
         let usableHeight = max(100, size.height - topY - bottomPad)
 
@@ -176,7 +206,6 @@ struct MorseTreeView: View {
         for node in nodes {
             let x = padX + CGFloat(node.normalizedX) * usableWidth
             let yFraction = maxDepth > 0 ? CGFloat(node.depth) / CGFloat(maxDepth) : 0
-            // Slight ease on vertical spacing so top levels feel airy and bottom leaves have breathing room
             let y = topY + yFraction * usableHeight
             map[node.id] = CGPoint(x: x, y: y)
         }
@@ -195,8 +224,9 @@ struct MorseTreeView: View {
         activePath: [MorseSymbol],
         previewSymbol: MorseSymbol?
     ) {
-        let inactiveColor = colorScheme == .dark
-            ? Color.white.opacity(0.11)
+        let isDark = colorScheme == .dark
+        let inactiveColor = isDark
+            ? Color.white.opacity(0.08)
             : Color.black.opacity(0.10)
 
         for node in nodes {
@@ -211,7 +241,6 @@ struct MorseTreeView: View {
             let isReachable = MorseTreeData.isReachable(node.path, from: activePath)
             let isPreviewEdge = isPreviewNextNode(node: node, activePath: activePath, preview: previewSymbol)
 
-            // Smooth S-curve branch
             var edgePath = Path()
             edgePath.move(to: from)
             let midY = (from.y + to.y) * 0.5
@@ -221,45 +250,41 @@ struct MorseTreeView: View {
                 control2: CGPoint(x: to.x, y: midY)
             )
 
-            let symColor = MorseTheme.symbolColor(sym)
+            let symColor = MorseTheme.symbolColor(sym, colorScheme)
 
             if isOnActivePath {
-                // Soft glow under active path
                 context.stroke(
                     edgePath,
-                    with: .color(symColor.opacity(0.28)),
-                    style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                    with: .color(symColor.opacity(isDark ? 0.22 : 0.20)),
+                    style: StrokeStyle(lineWidth: 8.0, lineCap: .round)
                 )
                 context.stroke(
                     edgePath,
                     with: .color(symColor),
-                    style: StrokeStyle(lineWidth: 3.2, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 4.0, lineCap: .round)
                 )
             } else if isPreviewEdge {
-                // Live dashed/glowing preview of the branch you'll take when you release Spacebar!
                 context.stroke(
                     edgePath,
                     with: .color(symColor.opacity(0.85)),
-                    style: StrokeStyle(lineWidth: 2.8, lineCap: .round, dash: [5, 4])
+                    style: StrokeStyle(lineWidth: 3.6, lineCap: .round, dash: [6, 5])
                 )
             } else if isReachable {
-                // Remaining possibilities: crisp & tinted toward dit/dah
-                let opacity = activePath.isEmpty ? 0.34 : 0.52
+                let opacity = activePath.isEmpty ? (isDark ? 0.36 : 0.34) : (isDark ? 0.58 : 0.52)
                 context.stroke(
                     edgePath,
                     with: .color(symColor.opacity(opacity)),
-                    style: StrokeStyle(lineWidth: 1.75, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 2.85, lineCap: .round)
                 )
             } else {
-                // Eliminated / pruned branch
                 context.stroke(
                     edgePath,
                     with: .color(inactiveColor),
-                    style: StrokeStyle(lineWidth: 1.0, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
                 )
             }
 
-            // Draw subtle · / — edge badges on top 2 levels or active/preview edges
+            // Draw · / — edge badges offset perpendicularly off the curve so they never overlap the line
             if node.depth <= 2 || isOnActivePath || isPreviewEdge {
                 let labelPoint = cubicPoint(
                     t: 0.5,
@@ -268,20 +293,55 @@ struct MorseTreeView: View {
                     p2: CGPoint(x: to.x, y: midY),
                     p3: to
                 )
-                let badgeOpacity: Double = isOnActivePath || isPreviewEdge ? 1.0 : (isReachable ? 0.65 : 0.2)
+                // Tangent at t = 0.5 for our vertical-control S-curve
+                let dx = 1.5 * (to.x - from.x)
+                let dy = 0.75 * (to.y - from.y)
+                let len = max(1.0, hypot(dx, dy))
+                let tx = dx / len
+                let ty = dy / len
+                // Outward-upward unit normal: (-ty, tx) for left (.dit), (ty, -tx) for right (.dah)
+                let nx = sym == .dit ? -ty : ty
+                let ny = sym == .dit ? tx : -tx
+                let offsetDistance: CGFloat = sym == .dit ? 15.0 : 16.5
+
+                let badgeOpacity: Double = isOnActivePath || isPreviewEdge ? 1.0 : (isReachable ? 0.75 : 0.22)
                 let badgeText = Text(sym.displayGlyph)
-                    .font(.system(size: sym == .dit ? 14 : 10, weight: .black, design: .rounded))
+                    .font(.system(size: sym == .dit ? 18 : 13, weight: .black, design: .rounded))
                     .foregroundColor(isOnActivePath || isPreviewEdge ? symColor : MorseTheme.inkSecondary(colorScheme).opacity(badgeOpacity))
-                context.draw(badgeText, at: CGPoint(x: labelPoint.x + (sym == .dit ? -8 : 8), y: labelPoint.y))
+                context.draw(
+                    badgeText,
+                    at: CGPoint(x: labelPoint.x + nx * offsetDistance, y: labelPoint.y + ny * offsetDistance)
+                )
             }
         }
 
-        // Animated traveling spark on the most recently stepped edge
+        // Comet-tail traveling spark along the most recently stepped edge
         if sparkProgress < 1.0,
            let stepped = engine.lastSteppedEdge,
            let from = positions[stepped.from],
            let to = positions[stepped.to] {
             let midY = (from.y + to.y) * 0.5
+            let sparkColor = MorseTheme.symbolColor(stepped.symbol, colorScheme)
+
+            // Trailing comet tail
+            for step in 1...4 {
+                let tailT = max(0.0, sparkProgress - Double(step) * 0.065)
+                let tailPt = cubicPoint(
+                    t: tailT,
+                    p0: from,
+                    p1: CGPoint(x: from.x, y: midY),
+                    p2: CGPoint(x: to.x, y: midY),
+                    p3: to
+                )
+                let fade = 1.0 - (Double(step) / 5.0)
+                let r = CGFloat(5.5 * fade)
+                context.fill(
+                    Path(ellipseIn: CGRect(x: tailPt.x - r, y: tailPt.y - r, width: r * 2, height: r * 2)),
+                    with: .color(sparkColor.opacity(0.45 * fade))
+                )
+            }
+
+            // Bright head
             let pt = cubicPoint(
                 t: sparkProgress,
                 p0: from,
@@ -289,11 +349,39 @@ struct MorseTreeView: View {
                 p2: CGPoint(x: to.x, y: midY),
                 p3: to
             )
-            let sparkColor = MorseTheme.symbolColor(stepped.symbol)
-            let halo = CGRect(x: pt.x - 8, y: pt.y - 8, width: 16, height: 16)
-            let core = CGRect(x: pt.x - 4, y: pt.y - 4, width: 8, height: 8)
-            context.fill(Path(ellipseIn: halo), with: .color(sparkColor.opacity(0.35)))
+            let outerHalo = CGRect(x: pt.x - 13, y: pt.y - 13, width: 26, height: 26)
+            let innerHalo = CGRect(x: pt.x - 7, y: pt.y - 7, width: 14, height: 14)
+            let core = CGRect(x: pt.x - 3.5, y: pt.y - 3.5, width: 7, height: 7)
+            context.fill(Path(ellipseIn: outerHalo), with: .color(sparkColor.opacity(isDark ? 0.35 : 0.22)))
+            context.fill(Path(ellipseIn: innerHalo), with: .color(sparkColor.opacity(0.75)))
             context.fill(Path(ellipseIn: core), with: .color(.white))
+        }
+    }
+
+    /// Gentle celebratory ring of glowing sparks when a practice word is completed.
+    private func drawCelebrationFlourish(in context: inout GraphicsContext, size: CGSize, progress: Double) {
+        let center = CGPoint(x: size.width * 0.5, y: size.height * 0.38)
+        let count = 14
+        let fade = max(0.0, 1.0 - progress)
+        let radius = CGFloat(30 + progress * 150)
+
+        for i in 0..<count {
+            let angle = (Double(i) / Double(count)) * 2.0 * .pi + progress * 0.35
+            let x = center.x + cos(angle) * radius
+            let y = center.y + sin(angle) * radius * 0.65
+            let color: Color = i % 3 == 0
+                ? MorseTheme.dit(colorScheme)
+                : (i % 3 == 1 ? MorseTheme.dah(colorScheme) : MorseTheme.brass(colorScheme))
+            let r = CGFloat(4.5 * fade + 1.2)
+            let glowR = r * 2.6
+            context.fill(
+                Path(ellipseIn: CGRect(x: x - glowR, y: y - glowR, width: glowR * 2, height: glowR * 2)),
+                with: .color(color.opacity(0.30 * fade))
+            )
+            context.fill(
+                Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                with: .color(color.opacity(0.9 * fade))
+            )
         }
     }
 
@@ -330,32 +418,35 @@ private struct MorseNodePill: View {
     let isReachable: Bool
     let isPreviewTarget: Bool
     let isHovered: Bool
+    let isSignalActive: Bool
     let commitProgress: Double
     let isCompact: Bool
     let colorScheme: ColorScheme
 
+    private var isDark: Bool { colorScheme == .dark }
+
     private var diameter: CGFloat {
-        if node.depth == 0 { return 38 }
+        if node.depth == 0 { return 42 }
         if isCompact {
-            return node.depth >= 5 ? 25 : (node.depth == 4 ? 30 : 35)
+            return node.depth >= 5 ? 29 : (node.depth == 4 ? 34 : 39)
         } else {
-            return node.depth >= 4 ? 38 : (node.depth == 3 ? 40 : 42)
+            return node.depth >= 4 ? 42 : (node.depth == 3 ? 44 : 46)
         }
     }
 
     private var accentColor: Color {
         if let last = node.lastSymbol {
-            return MorseTheme.symbolColor(last)
+            return MorseTheme.symbolColor(last, colorScheme)
         }
-        return MorseTheme.brassColor
+        return MorseTheme.brass(colorScheme)
     }
 
     var body: some View {
         ZStack {
-            // Soft outer halo on current node or hover
+            // Subtle flat ring on current or preview node (no gradients)
             if isCurrent || isPreviewTarget {
                 Circle()
-                    .fill(accentColor.opacity(isCurrent ? 0.24 : 0.18))
+                    .fill(accentColor.opacity(isCurrent ? (isDark ? 0.18 : 0.16) : 0.12))
                     .frame(width: diameter + 14, height: diameter + 14)
             }
 
@@ -365,12 +456,14 @@ private struct MorseNodePill: View {
                 .frame(width: diameter, height: diameter)
                 .overlay(
                     Circle()
-                        .stroke(borderColor, lineWidth: isCurrent ? 2.6 : (isOnPath || isHovered || isPreviewTarget ? 2.0 : 1.2))
+                        .stroke(borderColor, lineWidth: isCurrent ? 2.4 : (isOnPath || isHovered || isPreviewTarget ? 1.8 : 1.2))
                 )
                 .shadow(
-                    color: isCurrent ? accentColor.opacity(0.32) : Color.black.opacity(isReachable ? 0.07 : 0.0),
-                    radius: isCurrent ? 7 : 2,
-                    y: isCurrent ? 2 : 1
+                    color: isCurrent
+                        ? accentColor.opacity(isDark ? 0.34 : 0.24)
+                        : Color.black.opacity(isReachable ? 0.10 : 0.0),
+                    radius: isCurrent ? 6 : 2,
+                    y: 1
                 )
 
             // Commit countdown ring on current node
@@ -378,26 +471,25 @@ private struct MorseNodePill: View {
                 Circle()
                     .trim(from: 0, to: commitProgress)
                     .stroke(
-                        accentColor,
-                        style: StrokeStyle(lineWidth: 3.0, lineCap: .round)
+                        isDark ? Color.white.opacity(0.82) : accentColor,
+                        style: StrokeStyle(lineWidth: 2.8, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
-                    .frame(width: diameter + 6, height: diameter + 6)
+                    .frame(width: diameter + 7, height: diameter + 7)
             }
 
             // Node label
             if node.depth == 0 {
                 Image(systemName: "dot.radiowaves.left.and.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(isCurrent ? .white : MorseTheme.brassColor)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(isCurrent ? (isDark ? Color.black.opacity(0.88) : .white) : MorseTheme.brass(colorScheme))
             } else if let ch = node.character {
                 Text(String(ch))
                     .font(.system(size: fontSize, weight: .bold, design: .rounded))
                     .foregroundStyle(textColor)
             } else {
-                // Structural intermediate node (used to reach digits)
                 Circle()
-                    .fill(MorseTheme.inkSecondary(colorScheme).opacity(0.45))
+                    .fill(MorseTheme.inkSecondary(colorScheme).opacity(0.5))
                     .frame(width: 5, height: 5)
             }
         }
@@ -412,9 +504,9 @@ private struct MorseNodePill: View {
 
     private var fontSize: CGFloat {
         if isCompact {
-            return node.depth >= 5 ? 11.5 : (node.depth == 4 ? 13 : 15)
+            return node.depth >= 5 ? 13.5 : (node.depth == 4 ? 15.5 : 17.5)
         }
-        return node.depth >= 4 ? 15 : 17
+        return node.depth >= 4 ? 18 : 20
     }
 
     private var fillColor: Color {
@@ -422,10 +514,10 @@ private struct MorseNodePill: View {
             return accentColor
         }
         if isOnPath {
-            return accentColor.opacity(colorScheme == .dark ? 0.28 : 0.16)
+            return accentColor.opacity(isDark ? 0.30 : 0.16)
         }
         if isPreviewTarget {
-            return accentColor.opacity(colorScheme == .dark ? 0.22 : 0.12)
+            return accentColor.opacity(isDark ? 0.24 : 0.12)
         }
         return MorseTheme.surfaceBackground(colorScheme)
     }
@@ -435,14 +527,17 @@ private struct MorseNodePill: View {
             return accentColor
         }
         if isHovered {
-            return accentColor.opacity(0.85)
+            return accentColor.opacity(0.9)
+        }
+        if isDark && isReachable {
+            return accentColor.opacity(0.36)
         }
         return MorseTheme.inkPrimary(colorScheme).opacity(isReachable ? 0.22 : 0.12)
     }
 
     private var textColor: Color {
         if isCurrent {
-            return .white
+            return isDark ? Color(red: 0.05, green: 0.06, blue: 0.08) : .white
         }
         return MorseTheme.inkPrimary(colorScheme)
     }
@@ -450,7 +545,7 @@ private struct MorseNodePill: View {
     private var nodeOpacity: Double {
         if isCurrent || isOnPath || isPreviewTarget { return 1.0 }
         if isReachable { return 1.0 }
-        return colorScheme == .dark ? 0.20 : 0.18
+        return isDark ? 0.17 : 0.18
     }
 
     private var tooltipText: String {

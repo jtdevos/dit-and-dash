@@ -17,13 +17,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct MorseTreeApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var engine = MorseEngine()
+    @AppStorage("isDarkMode") private var isDarkMode: Bool = true
 
     var body: some Scene {
         WindowGroup("Dit & Dash — Morse Tree") {
-            ContentView(engine: engine)
+            ContentView(engine: engine, isDarkMode: $isDarkMode)
+                .preferredColorScheme(isDarkMode ? .dark : .light)
         }
         .windowStyle(.titleBar)
-        .defaultSize(width: 1060, height: 740)
+        .defaultSize(width: 1120, height: 780)
         .commands {
             CommandMenu("Telegraph") {
                 Button("Play Phrase") {
@@ -47,6 +49,11 @@ struct MorseTreeApp: App {
                     engine.isMuted.toggle()
                 }
                 .keyboardShortcut("m", modifiers: [.command])
+
+                Button(isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode") {
+                    isDarkMode.toggle()
+                }
+                .keyboardShortcut("t", modifiers: [.command])
             }
         }
     }
