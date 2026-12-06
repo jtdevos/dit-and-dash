@@ -226,10 +226,18 @@ struct MorseTreeView: View {
     ) {
         let isDark = colorScheme == .dark
         let inactiveColor = isDark
-            ? Color.white.opacity(0.08)
+            ? Color.white.opacity(0.09)
             : Color.black.opacity(0.10)
+        let casingColor = MorseTheme.surfaceBackground(colorScheme)
 
-        for node in nodes {
+        // Draw inactive/reachable routes first, then active/preview routes on top so active transit lines always read cleanly
+        let orderedNodes = nodes.sorted { a, b in
+            let aActive = MorseTreeData.isOnActivePath(a.path, current: activePath) ? 1 : 0
+            let bActive = MorseTreeData.isOnActivePath(b.path, current: activePath) ? 1 : 0
+            return aActive < bActive
+        }
+
+        for node in orderedNodes {
             guard let parentID = node.parentID,
                   let from = positions[parentID],
                   let to = positions[node.id],
@@ -241,120 +249,125 @@ struct MorseTreeView: View {
             let isReachable = MorseTreeData.isReachable(node.path, from: activePath)
             let isPreviewEdge = isPreviewNextNode(node: node, activePath: activePath, preview: previewSymbol)
 
-            var edgePath = Path()
-            edgePath.move(to: from)
-            let midY = (from.y + to.y) * 0.5
-            edgePath.addCurve(
-                to: to,
-                control1: CGPoint(x: from.x, y: midY),
-                control2: CGPoint(x: to.x, y: midY)
-            )
-
+            let edgePath = transitRoutePath(from: from, to: to)
             let symColor = MorseTheme.symbolColor(sym, colorScheme)
 
             if isOnActivePath {
+                // Crisp transit-map outer casing + bold bus-route ribbon
                 context.stroke(
                     edgePath,
-                    with: .color(symColor.opacity(isDark ? 0.22 : 0.20)),
-                    style: StrokeStyle(lineWidth: 8.0, lineCap: .round)
+                    with: .color(casingColor),
+                    style: StrokeStyle(lineWidth: 10.5, lineCap: .round, lineJoin: .round)
                 )
                 context.stroke(
                     edgePath,
                     with: .color(symColor),
-                    style: StrokeStyle(lineWidth: 4.0, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 6.5, lineCap: .round, lineJoin: .round)
                 )
             } else if isPreviewEdge {
                 context.stroke(
                     edgePath,
-                    with: .color(symColor.opacity(0.85)),
-                    style: StrokeStyle(lineWidth: 3.6, lineCap: .round, dash: [6, 5])
+                    with: .color(symColor.opacity(0.9)),
+                    style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round, dash: [8, 7])
                 )
             } else if isReachable {
-                let opacity = activePath.isEmpty ? (isDark ? 0.36 : 0.34) : (isDark ? 0.58 : 0.52)
+                let opacity = activePath.isEmpty ? (isDark ? 0.50 : 0.48) : (isDark ? 0.68 : 0.64)
                 context.stroke(
                     edgePath,
                     with: .color(symColor.opacity(opacity)),
-                    style: StrokeStyle(lineWidth: 2.85, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 4.5, lineCap: .round, lineJoin: .round)
                 )
             } else {
                 context.stroke(
                     edgePath,
                     with: .color(inactiveColor),
-                    style: StrokeStyle(lineWidth: 2.0, lineCap: .round)
+                    style: StrokeStyle(lineWidth: 3.0, lineCap: .round, lineJoin: .round)
                 )
             }
 
-            // Draw · / — edge badges offset perpendicularly off the curve so they never overlap the line
+            // Draw · / — route markers cleanly above the horizontal transit corridor
             if node.depth <= 2 || isOnActivePath || isPreviewEdge {
-                let labelPoint = cubicPoint(
-                    t: 0.5,
-                    p0: from,
-                    p1: CGPoint(x: from.x, y: midY),
-                    p2: CGPoint(x: to.x, y: midY),
-                    p3: to
-                )
-                // Tangent at t = 0.5 for our vertical-control S-curve
-                let dx = 1.5 * (to.x - from.x)
-                let dy = 0.75 * (to.y - from.y)
-                let len = max(1.0, hypot(dx, dy))
-                let tx = dx / len
-                let ty = dy / len
-                // Outward-upward unit normal: (-ty, tx) for left (.dit), (ty, -tx) for right (.dah)
-                let nx = sym == .dit ? -ty : ty
-                let ny = sym == .dit ? tx : -tx
-                let offsetDistance: CGFloat = sym == .dit ? 15.0 : 16.5
+                let turnY = from.y + (to.y - from.y) * 0.48
+                let midX = (from.x + to.x) * 0.5
+                let badgeY = turnY - 14.5
 
-                let badgeOpacity: Double = isOnActivePath || isPreviewEdge ? 1.0 : (isReachable ? 0.75 : 0.22)
+                let badgeOpacity: Double = isOnActivePath || isPreviewEdge ? 1.0 : (isReachable ? 0.85 : 0.25)
                 let badgeText = Text(sym.displayGlyph)
-                    .font(.system(size: sym == .dit ? 18 : 13, weight: .black, design: .rounded))
+                    .font(.system(size: sym == .dit ? 19 : 13.5, weight: .black, design: .rounded))
                     .foregroundColor(isOnActivePath || isPreviewEdge ? symColor : MorseTheme.inkSecondary(colorScheme).opacity(badgeOpacity))
-                context.draw(
-                    badgeText,
-                    at: CGPoint(x: labelPoint.x + nx * offsetDistance, y: labelPoint.y + ny * offsetDistance)
-                )
+                context.draw(badgeText, at: CGPoint(x: midX, y: badgeY))
             }
         }
 
-        // Comet-tail traveling spark along the most recently stepped edge
+        // Traveling transit dot along the rounded bus-route path
         if sparkProgress < 1.0,
            let stepped = engine.lastSteppedEdge,
            let from = positions[stepped.from],
            let to = positions[stepped.to] {
-            let midY = (from.y + to.y) * 0.5
             let sparkColor = MorseTheme.symbolColor(stepped.symbol, colorScheme)
 
-            // Trailing comet tail
-            for step in 1...4 {
-                let tailT = max(0.0, sparkProgress - Double(step) * 0.065)
-                let tailPt = cubicPoint(
-                    t: tailT,
-                    p0: from,
-                    p1: CGPoint(x: from.x, y: midY),
-                    p2: CGPoint(x: to.x, y: midY),
-                    p3: to
-                )
-                let fade = 1.0 - (Double(step) / 5.0)
-                let r = CGFloat(5.5 * fade)
+            for step in 1...3 {
+                let tailT = max(0.0, sparkProgress - Double(step) * 0.06)
+                let tailPt = transitRoutePoint(t: tailT, from: from, to: to)
+                let fade = 1.0 - (Double(step) / 4.0)
+                let r = CGFloat(5.0 * fade)
                 context.fill(
                     Path(ellipseIn: CGRect(x: tailPt.x - r, y: tailPt.y - r, width: r * 2, height: r * 2)),
                     with: .color(sparkColor.opacity(0.45 * fade))
                 )
             }
 
-            // Bright head
-            let pt = cubicPoint(
-                t: sparkProgress,
-                p0: from,
-                p1: CGPoint(x: from.x, y: midY),
-                p2: CGPoint(x: to.x, y: midY),
-                p3: to
-            )
-            let outerHalo = CGRect(x: pt.x - 13, y: pt.y - 13, width: 26, height: 26)
-            let innerHalo = CGRect(x: pt.x - 7, y: pt.y - 7, width: 14, height: 14)
-            let core = CGRect(x: pt.x - 3.5, y: pt.y - 3.5, width: 7, height: 7)
-            context.fill(Path(ellipseIn: outerHalo), with: .color(sparkColor.opacity(isDark ? 0.35 : 0.22)))
-            context.fill(Path(ellipseIn: innerHalo), with: .color(sparkColor.opacity(0.75)))
+            let pt = transitRoutePoint(t: sparkProgress, from: from, to: to)
+            let ring = CGRect(x: pt.x - 7, y: pt.y - 7, width: 14, height: 14)
+            let core = CGRect(x: pt.x - 3.8, y: pt.y - 3.8, width: 7.6, height: 7.6)
+            context.fill(Path(ellipseIn: ring), with: .color(sparkColor.opacity(0.55)))
             context.fill(Path(ellipseIn: core), with: .color(.white))
+        }
+    }
+
+    /// Rounded-corner orthogonal bus-route / transit-map path between parent and child station.
+    private func transitRoutePath(from: CGPoint, to: CGPoint) -> Path {
+        var path = Path()
+        let turnY = from.y + (to.y - from.y) * 0.48
+        let corner1 = CGPoint(x: from.x, y: turnY)
+        let corner2 = CGPoint(x: to.x, y: turnY)
+
+        let dx = abs(to.x - from.x)
+        let dy1 = abs(turnY - from.y)
+        let dy2 = abs(to.y - turnY)
+        let radius = min(16.0, dx * 0.42, dy1 * 0.45, dy2 * 0.45)
+
+        path.move(to: from)
+        if radius > 1.0 {
+            path.addArc(tangent1End: corner1, tangent2End: corner2, radius: radius)
+            path.addArc(tangent1End: corner2, tangent2End: to, radius: radius)
+            path.addLine(to: to)
+        } else {
+            path.addLine(to: corner1)
+            path.addLine(to: corner2)
+            path.addLine(to: to)
+        }
+        return path
+    }
+
+    /// Samples a point at normalized progress t in [0, 1] along the 3-segment transit route.
+    private func transitRoutePoint(t: Double, from: CGPoint, to: CGPoint) -> CGPoint {
+        let turnY = from.y + (to.y - from.y) * 0.48
+        let seg1 = abs(turnY - from.y)
+        let seg2 = abs(to.x - from.x)
+        let seg3 = abs(to.y - turnY)
+        let total = max(1.0, seg1 + seg2 + seg3)
+        let dist = CGFloat(t) * total
+
+        if dist <= seg1 {
+            let f = seg1 > 0 ? dist / seg1 : 0
+            return CGPoint(x: from.x, y: from.y + (turnY - from.y) * f)
+        } else if dist <= seg1 + seg2 {
+            let f = seg2 > 0 ? (dist - seg1) / seg2 : 0
+            return CGPoint(x: from.x + (to.x - from.x) * f, y: turnY)
+        } else {
+            let f = seg3 > 0 ? (dist - seg1 - seg2) / seg3 : 0
+            return CGPoint(x: to.x, y: turnY + (to.y - turnY) * f)
         }
     }
 
@@ -450,19 +463,19 @@ private struct MorseNodePill: View {
                     .frame(width: diameter + 14, height: diameter + 14)
             }
 
-            // Main node disc
+            // Main transit-station disc with bold colored station ring
             Circle()
                 .fill(fillColor)
                 .frame(width: diameter, height: diameter)
                 .overlay(
                     Circle()
-                        .stroke(borderColor, lineWidth: isCurrent ? 2.4 : (isOnPath || isHovered || isPreviewTarget ? 1.8 : 1.2))
+                        .stroke(borderColor, lineWidth: isCurrent ? 3.2 : (isOnPath || isHovered || isPreviewTarget ? 2.8 : 2.2))
                 )
                 .shadow(
                     color: isCurrent
-                        ? accentColor.opacity(isDark ? 0.34 : 0.24)
+                        ? accentColor.opacity(isDark ? 0.28 : 0.22)
                         : Color.black.opacity(isReachable ? 0.10 : 0.0),
-                    radius: isCurrent ? 6 : 2,
+                    radius: isCurrent ? 5 : 2,
                     y: 1
                 )
 
